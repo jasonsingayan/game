@@ -9,6 +9,12 @@ let currentView = "";
 let draftAnswer = "";
 let lastRoundNumber = null;
 let guessPending = false;
+let musicMuted = roomCode ? localStorage.getItem(`phrase-rush-mute:${roomCode}`) === "true" : false;
+let audioContext = null;
+let musicBus = null;
+let musicInterval = null;
+let musicBeat = 0;
+let musicDrones = [];
 let toastTimer = null;
 let polling = false;
 
@@ -23,6 +29,93 @@ function showToast(message) {
   toast.classList.add("visible");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("visible"), 2800);
+}
+
+function playSuspenseNote(frequency, startAt, duration, peak, waveform = "triangle", slideTo = null) {
+  if (!audioContext || !musicBus || audioContext.state !== "running") return;
+  const oscillator = audioContext.createOscillator();
+  const filter = audioContext.createBiquadFilter();
+  const envelope = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, startAt);
+  if (slideTo) oscillator.frequency.exponentialRampToValueAtTime(slideTo, startAt + Math.min(.12, duration / 3));
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(waveform === "sawtooth" ? 420 : 1100, startAt);
+  envelope.gain.setValueAtTime(.0001, startAt);
+  envelope.gain.exponentialRampToValueAtTime(peak, startAt + .025);
+  envelope.gain.exponentialRampToValueAtTime(.0001, startAt + duration);
+  oscillator.connect(filter);
+  filter.connect(envelope);
+  envelope.connect(musicBus);
+  oscillator.start(startAt);
+  oscillator.stop(startAt + duration + .03);
+}
+
+function addMusicDrone(frequency, waveform, volume) {
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.value = frequency;
+  gain.gain.value = volume;
+  oscillator.connect(gain);
+  gain.connect(musicBus);
+  oscillator.start();
+  musicDrones.push({ oscillator, gain });
+}
+
+function startMusic() {
+  if (musicMuted || musicInterval) return;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  if (!audioContext) {
+    audioContext = new AudioContextClass();
+    musicBus = audioContext.createGain();
+    musicBus.gain.value = 0;
+    musicBus.connect(audioContext.destination);
+  }
+  if (audioContext.state === "suspended") {
+    audioContext.resume().then(() => startMusic()).catch(() => {});
+    return;
+  }
+
+  musicBus.gain.cancelScheduledValues(audioContext.currentTime);
+  musicBus.gain.setTargetAtTime(.22, audioContext.currentTime, .7);
+  addMusicDrone(55, "sawtooth", .028);
+  addMusicDrone(73.42, "triangle", .024);
+
+  const bassLine = [73.42, 73.42, 87.31, 73.42, 65.41, 73.42, 98, 87.31];
+  const suspenseLine = [293.66, 261.63, 220, 196, 261.63, 174.61, 220, 146.83];
+  const playBeat = () => {
+    const step = musicBeat % bassLine.length;
+    const now = audioContext.currentTime;
+    playSuspenseNote(bassLine[step], now, .48, .16, "sine", bassLine[step] * .68);
+    if (step % 2 === 0) playSuspenseNote(suspenseLine[step], now + .08, .72, .075, "triangle");
+    if (step === 6) playSuspenseNote(suspenseLine[step] * 2, now + .17, .55, .025, "sine");
+    musicBeat += 1;
+  };
+  playBeat();
+  musicInterval = setInterval(playBeat, 720);
+}
+
+function stopMusic() {
+  if (musicInterval) clearInterval(musicInterval);
+  musicInterval = null;
+  if (!audioContext || !musicBus) return;
+  musicBus.gain.cancelScheduledValues(audioContext.currentTime);
+  musicBus.gain.setTargetAtTime(0, audioContext.currentTime, .12);
+  const oldDrones = musicDrones;
+  musicDrones = [];
+  oldDrones.forEach(({ oscillator, gain }) => {
+    gain.gain.setTargetAtTime(0, audioContext.currentTime, .1);
+    setTimeout(() => { try { oscillator.stop(); } catch {} }, 450);
+  });
+}
+
+function syncMusicButton() {
+  const button = document.getElementById("music-button");
+  if (!button) return;
+  button.innerHTML = `&#9835; Music ${musicMuted ? "off" : "on"}`;
+  button.setAttribute("aria-pressed", String(!musicMuted));
 }
 
 async function api(url, options = {}) {
@@ -46,6 +139,7 @@ function shellHeader({ room = false, host = false } = {}) {
         <div class="room-tools">
           <span class="room-code"><span class="live-dot"></span> ROOM ${escapeHtml(roomCode)}</span>
           <button class="quiet-button invite-button" data-action="copy-link" type="button">Copy invite link</button>
+          <button class="quiet-button music-button" id="music-button" data-action="music" type="button" aria-label="Toggle background music" aria-pressed="${!musicMuted}">&#9835; Music ${musicMuted ? "off" : "on"}</button>
         </div>
       ` : `<span class="top-note"><span class="live-dot"></span> THE LIVE PHRASE GAME</span>`}
     </header>
@@ -201,6 +295,7 @@ function setView(view) {
   if (view === currentView) return;
   currentView = view;
   app.innerHTML = templateFor(view);
+  syncMusicButton();
   if (view === "player-join" && state?.currentPlayer == null) {
     const nameInput = document.getElementById("player-name");
     if (nameInput) nameInput.focus({ preventScroll: true });
@@ -416,6 +511,7 @@ async function refreshState() {
 }
 
 async function createRoom() {
+  startMusic();
   try {
     const created = await api("/api/rooms", { method: "POST", body: "{}" });
     roomCode = created.code;
@@ -429,6 +525,7 @@ async function createRoom() {
 }
 
 async function hostAction(action, extra = {}) {
+  startMusic();
   try {
     await api(`/api/rooms/${encodeURIComponent(roomCode)}/host`, {
       method: "POST",
@@ -460,6 +557,7 @@ async function copyInvite() {
 }
 
 async function joinRoom(form) {
+  startMusic();
   const name = new FormData(form).get("name");
   const errorNode = document.getElementById("join-error");
   if (errorNode) errorNode.textContent = "";
@@ -478,6 +576,7 @@ async function joinRoom(form) {
 }
 
 async function submitGuess(form) {
+  startMusic();
   if (guessPending) return;
   const answer = new FormData(form).get("answer");
   draftAnswer = String(answer || "");
@@ -519,7 +618,19 @@ app.addEventListener("click", event => {
   else if (action === "host-start") hostAction("start");
   else if (action === "host-end") hostAction("endRound");
   else if (action === "host-next") hostAction("next");
+  else if (action === "music") {
+    musicMuted = !musicMuted;
+    if (roomCode) localStorage.setItem(`phrase-rush-mute:${roomCode}`, String(musicMuted));
+    if (musicMuted) stopMusic();
+    else startMusic();
+    syncMusicButton();
+  }
 });
+
+app.addEventListener("pointerdown", event => {
+  if (event.target.closest('[data-action="music"]')) return;
+  if (!musicMuted) startMusic();
+}, { passive: true });
 
 app.addEventListener("submit", event => {
   if (event.target.id === "join-form") {
