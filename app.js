@@ -40,9 +40,9 @@ function playSuspenseNote(frequency, startAt, duration, peak, waveform = "triang
   oscillator.frequency.setValueAtTime(frequency, startAt);
   if (slideTo) oscillator.frequency.exponentialRampToValueAtTime(slideTo, startAt + Math.min(.12, duration / 3));
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(waveform === "sawtooth" ? 420 : 1100, startAt);
+  filter.frequency.setValueAtTime(waveform === "triangle" ? 1800 : 650, startAt);
   envelope.gain.setValueAtTime(.0001, startAt);
-  envelope.gain.exponentialRampToValueAtTime(peak, startAt + .025);
+  envelope.gain.exponentialRampToValueAtTime(peak, startAt + .04);
   envelope.gain.exponentialRampToValueAtTime(.0001, startAt + duration);
   oscillator.connect(filter);
   filter.connect(envelope);
@@ -56,7 +56,8 @@ function addMusicDrone(frequency, waveform, volume) {
   const gain = audioContext.createGain();
   oscillator.type = waveform;
   oscillator.frequency.value = frequency;
-  gain.gain.value = volume;
+  gain.gain.setValueAtTime(.0001, audioContext.currentTime);
+  gain.gain.linearRampToValueAtTime(volume, audioContext.currentTime + 1.1);
   oscillator.connect(gain);
   gain.connect(musicBus);
   oscillator.start();
@@ -79,22 +80,22 @@ function startMusic() {
   }
 
   musicBus.gain.cancelScheduledValues(audioContext.currentTime);
-  musicBus.gain.setTargetAtTime(.22, audioContext.currentTime, .7);
-  addMusicDrone(55, "sawtooth", .028);
-  addMusicDrone(73.42, "triangle", .024);
+  musicBus.gain.setTargetAtTime(.2, audioContext.currentTime, .7);
+  addMusicDrone(146.83, "sine", .014);
+  addMusicDrone(110, "triangle", .009);
 
-  const bassLine = [73.42, 73.42, 87.31, 73.42, 65.41, 73.42, 98, 87.31];
-  const suspenseLine = [293.66, 261.63, 220, 196, 261.63, 174.61, 220, 146.83];
+  const bassLine = [73.42, 73.42, 87.31, 73.42, 65.41, 65.41, 98, 87.31];
+  const suspenseLine = [293.66, 349.23, 440, 392, 349.23, 293.66, 261.63, 220];
   const playBeat = () => {
     const step = musicBeat % bassLine.length;
     const now = audioContext.currentTime;
-    playSuspenseNote(bassLine[step], now, .48, .16, "sine", bassLine[step] * .68);
-    if (step % 2 === 0) playSuspenseNote(suspenseLine[step], now + .08, .72, .075, "triangle");
-    if (step === 6) playSuspenseNote(suspenseLine[step] * 2, now + .17, .55, .025, "sine");
+    playSuspenseNote(bassLine[step], now, .34, .12, "sine", bassLine[step] * .72);
+    playSuspenseNote(suspenseLine[step], now + .08, .42, step % 4 === 0 ? .075 : .052, "triangle");
+    if (step === 3 || step === 7) playSuspenseNote(suspenseLine[step] * 2, now + .18, .32, .025, "sine");
     musicBeat += 1;
   };
   playBeat();
-  musicInterval = setInterval(playBeat, 720);
+  musicInterval = setInterval(playBeat, 550);
 }
 
 function stopMusic() {
