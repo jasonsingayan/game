@@ -8,6 +8,7 @@ const ROOT = __dirname;
 const rooms = new Map();
 const GAME_LENGTH = 20;
 const ROUND_SECONDS = 60;
+const REVEAL_INTERVAL_MS = 2000;
 
 // Familiar expressions, each four to six words long.
 const PHRASES = [
@@ -92,12 +93,17 @@ function beginRound(room, phraseIndex) {
   const revealOrder = [...phrase]
     .map((char, index) => isLetterOrDigit(char) ? index : -1)
     .filter(index => index >= 0);
+  for (let index = revealOrder.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [revealOrder[index], revealOrder[swapIndex]] = [revealOrder[swapIndex], revealOrder[index]];
+  }
 
   room.phraseIndex = phraseIndex;
+  const startedAt = Date.now();
   room.currentRound = {
     status: "active",
-    startedAt: Date.now(),
-    deadlineAt: Date.now() + ROUND_SECONDS * 1000,
+    startedAt,
+    deadlineAt: startedAt + ROUND_SECONDS * 1000,
     revealOrder,
     revealedCount: 0,
     closedReason: null,
@@ -113,9 +119,18 @@ function closeRound(room, reason) {
 }
 
 function refreshRound(room) {
-  if (room.phase === "playing" && room.currentRound?.status === "active" && Date.now() >= room.currentRound.deadlineAt) {
+  const round = room.currentRound;
+  if (room.phase !== "playing" || round?.status !== "active") return;
+
+  const now = Date.now();
+  if (now >= round.deadlineAt) {
     closeRound(room, "time");
+    return;
   }
+
+  const elapsedReveals = Math.floor((now - round.startedAt) / REVEAL_INTERVAL_MS);
+  round.revealedCount = Math.min(round.revealOrder.length, Math.max(round.revealedCount, elapsedReveals));
+  if (round.revealedCount >= round.revealOrder.length) closeRound(room, "revealed");
 }
 
 function scoresFor(room) {
@@ -168,7 +183,6 @@ function makePublicState(room, hostToken, playerToken) {
     code: room.code,
     phase: room.phase,
     isHost,
-    musicEnabled: room.musicEnabled,
     playerCount: players.length,
     players,
     currentPlayer,
@@ -203,7 +217,6 @@ async function handleApi(request, response, url) {
       code,
       hostToken: makeId(),
       phase: "lobby",
-      musicEnabled: true,
       phraseIndex: -1,
       currentRound: null,
       players: {}
@@ -283,10 +296,6 @@ async function handleApi(request, response, url) {
       if (room.phase !== "lobby") return sendJson(response, 409, { error: "This game has already started." });
       room.phase = "playing";
       beginRound(room, 0);
-    } else if (body.action === "reveal") {
-      if (room.phase !== "playing" || round?.status !== "active") return sendJson(response, 409, { error: "There is no active phrase to reveal." });
-      round.revealedCount += 1;
-      if (round.revealedCount >= round.revealOrder.length) closeRound(room, "revealed");
     } else if (body.action === "endRound") {
       if (room.phase !== "playing" || round?.status !== "active") return sendJson(response, 409, { error: "There is no active phrase to end." });
       closeRound(room, "host");
@@ -297,8 +306,6 @@ async function handleApi(request, response, url) {
       } else {
         beginRound(room, room.phraseIndex + 1);
       }
-    } else if (body.action === "music") {
-      room.musicEnabled = Boolean(body.enabled);
     } else {
       return sendJson(response, 400, { error: "Unknown host action." });
     }
