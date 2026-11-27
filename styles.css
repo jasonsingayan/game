@@ -169,7 +169,7 @@ h1, h2 { font-family: var(--display); }
 .board-label { color: #e2c28d; }
 .board-mode { text-align: right; }
 .phrase-board { min-height: 165px; display: grid; place-items: center; padding: 20px 5px; }
-.word-row { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 17px 14px; }
+.word-row { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 20px 26px; }
 .word-group { display: flex; gap: clamp(2px, .52vw, 6px); }
 .letter-tile { width: clamp(23px, 3.15vw, 36px); height: clamp(35px, 4.25vw, 47px); display: grid; place-items: center; border-radius: 5px; font-family: var(--display); font-size: clamp(15px, 2.1vw, 21px); font-weight: 700; line-height: 1; transition: color .2s ease, background .2s ease, transform .2s ease; }
 .letter-tile.covered { border: 1px solid rgba(255, 211, 108, .38); border-bottom: 3px solid rgba(255, 176, 78, .72); background: linear-gradient(160deg, #343447, #252638); color: transparent; }
@@ -363,7 +363,7 @@ h1, h2 { font-family: var(--display); }
   .timer-wrap > span:first-child { font-size: 33px; }
   .board-card { min-height: 230px; padding: 13px 12px 11px; }
   .phrase-board { min-height: 153px; padding: 16px 0; }
-  .word-row { gap: 12px 9px; }
+  .word-row { gap: 16px 16px; }
   .word-group { gap: 3px; }
   .letter-tile { width: clamp(20px, 6.4vw, 32px); height: clamp(33px, 10vw, 42px); border-radius: 4px; font-size: clamp(14px, 4.3vw, 18px); }
   .board-topline, .board-bottomline { font-size: 7px; letter-spacing: .8px; }
