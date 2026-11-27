@@ -9,11 +9,6 @@ let currentView = "";
 let draftAnswer = "";
 let lastRoundNumber = null;
 let guessPending = false;
-let musicMuted = false;
-let audioContext = null;
-let musicGain = null;
-let musicTimer = null;
-let musicStep = 0;
 let toastTimer = null;
 let polling = false;
 
@@ -51,7 +46,6 @@ function shellHeader({ room = false, host = false } = {}) {
         <div class="room-tools">
           <span class="room-code"><span class="live-dot"></span> ROOM ${escapeHtml(roomCode)}</span>
           <button class="quiet-button invite-button" data-action="copy-link" type="button">Copy invite link</button>
-          <button class="quiet-button music-button" id="music-button" data-action="music" type="button" aria-label="Toggle background music"></button>
         </div>
       ` : `<span class="top-note"><span class="live-dot"></span> THE LIVE PHRASE GAME</span>`}
     </header>
@@ -289,9 +283,9 @@ function updateHostActions(round) {
   const prompt = document.getElementById("host-prompt");
   const hint = document.getElementById("host-hint");
   if (round?.status === "active") {
-    if (prompt) prompt.textContent = "Reveal when you’re ready.";
-    if (hint) hint.textContent = `${Math.max(0, round.revealTotal - round.revealedCount)} letters still hidden. You control the pace.`;
-    actions.innerHTML = `<button class="primary-button reveal-button" data-action="host-reveal" type="button"><span>Reveal next letter</span><span class="reveal-key">✦</span></button><button class="text-button end-round-button" data-action="host-end" type="button">End this phrase</button>`;
+    if (prompt) prompt.textContent = "Watch the phrase reveal.";
+    if (hint) hint.textContent = `${Math.max(0, round.revealTotal - round.revealedCount)} letters hidden. A random letter appears every 2 seconds.`;
+    actions.innerHTML = `<button class="text-button end-round-button" data-action="host-end" type="button">End this phrase early</button>`;
   } else if (round?.status === "closed") {
     if (prompt) prompt.textContent = round.number === round.total ? "That was the last phrase." : "Ready for the next phrase?";
     if (hint) hint.textContent = round.number === round.total ? "Finish strong — reveal the final scoreboard." : "The next 60-second round starts as soon as you advance.";
@@ -310,7 +304,7 @@ function updateGame(state) {
   const board = document.getElementById("phrase-board");
   if (board) board.innerHTML = makeBoard(round?.displayWords);
   const mode = document.getElementById("board-mode");
-  if (mode) mode.textContent = round?.status === "active" ? "LETTERS REVEAL ONE BY ONE" : round ? "PHRASE REVEALED" : "WAITING FOR THE HOST";
+  if (mode) mode.textContent = round?.status === "active" ? "RANDOM LETTERS REVEAL AUTOMATICALLY" : round ? "PHRASE REVEALED" : "WAITING FOR THE HOST";
   const letters = document.getElementById("letters-left");
   if (letters) letters.textContent = round?.status === "active" ? `${round.revealTotal - round.revealedCount} LETTERS HIDDEN` : `${state.players.length} PLAYERS IN THE ROOM`;
   const podium = document.getElementById("round-podium");
@@ -371,22 +365,10 @@ function updateFinal(state) {
   if (count) count.textContent = `${state.players.length} PLAYER${state.players.length === 1 ? "" : "S"}`;
 }
 
-function syncMusic() {
-  const button = document.getElementById("music-button");
-  if (button) {
-    if (state?.isHost) button.textContent = state.musicEnabled ? "♫ Music on" : "♫ Music off";
-    else button.textContent = musicMuted ? "♫ Music muted" : state?.musicEnabled ? "♫ Music on" : "♫ Music off";
-  }
-  const shouldPlay = Boolean(state?.musicEnabled && !musicMuted);
-  if (shouldPlay) startMusic();
-  else stopMusic();
-}
-
 function syncState(nextState) {
   state = nextState;
   const view = viewFor(state);
   setView(view);
-  syncMusic();
 
   if (view === "host-lobby") {
     const invite = document.getElementById("invite-link");
@@ -415,61 +397,6 @@ function syncState(nextState) {
   }
 }
 
-function unlockAudio() {
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) return;
-  if (!audioContext) {
-    audioContext = new AudioContextClass();
-    musicGain = audioContext.createGain();
-    musicGain.gain.value = 0;
-    musicGain.connect(audioContext.destination);
-  }
-  if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
-}
-
-function playSoftNote(frequency, startAt) {
-  if (!audioContext || !musicGain || audioContext.state !== "running") return;
-  const oscillator = audioContext.createOscillator();
-  const envelope = audioContext.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.value = frequency;
-  envelope.gain.setValueAtTime(0.0001, startAt);
-  envelope.gain.exponentialRampToValueAtTime(0.14, startAt + 0.16);
-  envelope.gain.exponentialRampToValueAtTime(0.0001, startAt + 2.1);
-  oscillator.connect(envelope);
-  envelope.connect(musicGain);
-  oscillator.start(startAt);
-  oscillator.stop(startAt + 2.15);
-}
-
-function startMusic() {
-  unlockAudio();
-  if (!audioContext || !musicGain) return;
-  if (musicTimer) return;
-  musicGain.gain.cancelScheduledValues(audioContext.currentTime);
-  musicGain.gain.setTargetAtTime(0.19, audioContext.currentTime, 0.5);
-  const notes = [261.63, 329.63, 392, 329.63, 293.66, 392, 440, 392];
-  const playNext = () => {
-    const now = audioContext.currentTime;
-    const root = [130.81, 146.83, 164.81, 146.83][Math.floor(musicStep / 2) % 4];
-    playSoftNote(notes[musicStep % notes.length], now);
-    if (musicStep % 2 === 0) playSoftNote(root, now);
-    musicStep += 1;
-  };
-  playNext();
-  musicTimer = setInterval(playNext, 1800);
-}
-
-function stopMusic() {
-  if (musicTimer) clearInterval(musicTimer);
-  else return;
-  musicTimer = null;
-  if (audioContext && musicGain) {
-    musicGain.gain.cancelScheduledValues(audioContext.currentTime);
-    musicGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.18);
-  }
-}
-
 async function refreshState() {
   if (!roomCode || polling) return;
   polling = true;
@@ -489,7 +416,6 @@ async function refreshState() {
 }
 
 async function createRoom() {
-  unlockAudio();
   try {
     const created = await api("/api/rooms", { method: "POST", body: "{}" });
     roomCode = created.code;
@@ -503,7 +429,6 @@ async function createRoom() {
 }
 
 async function hostAction(action, extra = {}) {
-  unlockAudio();
   try {
     await api(`/api/rooms/${encodeURIComponent(roomCode)}/host`, {
       method: "POST",
@@ -535,7 +460,6 @@ async function copyInvite() {
 }
 
 async function joinRoom(form) {
-  unlockAudio();
   const name = new FormData(form).get("name");
   const errorNode = document.getElementById("join-error");
   if (errorNode) errorNode.textContent = "";
@@ -593,17 +517,8 @@ app.addEventListener("click", event => {
   if (action === "create-room") createRoom();
   else if (action === "copy-link") copyInvite();
   else if (action === "host-start") hostAction("start");
-  else if (action === "host-reveal") hostAction("reveal");
   else if (action === "host-end") hostAction("endRound");
   else if (action === "host-next") hostAction("next");
-  else if (action === "music") {
-    unlockAudio();
-    if (state?.isHost) hostAction("music", { enabled: !state.musicEnabled });
-    else {
-      musicMuted = !musicMuted;
-      syncMusic();
-    }
-  }
 });
 
 app.addEventListener("submit", event => {
