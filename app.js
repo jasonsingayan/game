@@ -157,19 +157,19 @@ function hostLobbyTemplate() {
         <div class="invite-card glass-card">
           <div class="card-heading"><div><span class="tiny-label">YOUR PRIVATE ROOM LINK</span><h2>Bring everyone in</h2></div><span class="invite-icon">↗</span></div>
           <div class="link-row"><input id="invite-link" aria-label="Room invite link" readonly><button class="copy-square" data-action="copy-link" aria-label="Copy invite link" type="button">⧉</button></div>
-          <button class="primary-button start-game-button" id="start-game" data-action="host-start" type="button"><span>Start the game</span><span class="button-arrow">→</span></button>
+          <button class="primary-button start-game-button" id="start-game" data-action="host-start" type="button" disabled><span>Waiting for players</span><span class="button-arrow">→</span></button>
           <div class="fine-print"><span class="live-dot"></span><span id="lobby-count">Waiting for players…</span></div>
         </div>
       </div>
       <aside class="lobby-side">
         <div class="side-card glass-card guest-card">
           <div class="card-heading"><div><span class="tiny-label">IN YOUR ROOM</span><h2><span id="guest-count">0</span> players</h2></div><div class="people-icon" aria-hidden="true">♧</div></div>
-          <div id="lobby-player-list" class="player-list empty-list"><p>Names will show up here as people join.</p></div>
+          <div id="lobby-player-list" class="player-list empty-list"><p>Players’ names will appear here. Start unlocks when someone joins.</p></div>
         </div>
         <div class="side-card glass-card rules-card">
           <span class="tiny-label">QUICK ROUND GUIDE</span>
           <div class="guide-row"><span class="guide-number">01</span><p>Players guess a familiar phrase in <b>60 seconds.</b></p></div>
-          <div class="guide-row"><span class="guide-number">02</span><p>Reveal letters one at a time whenever you’re ready.</p></div>
+          <div class="guide-row"><span class="guide-number">02</span><p>Random letters reveal automatically every two seconds.</p></div>
           <div class="guide-row"><span class="guide-number">03</span><p>Fastest three correct guesses win <b>100 · 70 · 50 pts.</b></p></div>
           <div class="game-length"><span>20 PHRASES</span><span class="length-dots" aria-hidden="true">••••••</span></div>
         </div>
@@ -472,7 +472,13 @@ function syncState(nextState) {
     const count = document.getElementById("guest-count");
     if (count) count.textContent = String(state.playerCount);
     const lobbyCount = document.getElementById("lobby-count");
-    if (lobbyCount) lobbyCount.textContent = state.playerCount ? `${state.playerCount} player${state.playerCount === 1 ? " is" : "s are"} in the room — you can start anytime.` : "Waiting for players…";
+    if (lobbyCount) lobbyCount.textContent = state.playerCount ? `${state.playerCount} player${state.playerCount === 1 ? " is" : "s are"} in the room — you can start anytime.` : "Waiting for players — start unlocks when someone joins.";
+    const startButton = document.getElementById("start-game");
+    if (startButton) {
+      startButton.disabled = state.playerCount === 0;
+      const label = startButton.querySelector("span");
+      if (label) label.textContent = state.playerCount ? "Start the game" : "Waiting for players";
+    }
     const list = document.getElementById("lobby-player-list");
     if (list) {
       list.innerHTML = makeLobbyRows(state.players);
