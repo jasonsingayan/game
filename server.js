@@ -294,6 +294,7 @@ async function handleApi(request, response, url) {
 
     if (body.action === "start") {
       if (room.phase !== "lobby") return sendJson(response, 409, { error: "This game has already started." });
+      if (Object.keys(room.players).length === 0) return sendJson(response, 409, { error: "At least one player must join before the game can start." });
       room.phase = "playing";
       beginRound(room, 0);
     } else if (body.action === "endRound") {
