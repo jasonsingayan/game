@@ -75,6 +75,7 @@ h1, h2 { font-family: var(--display); }
 .primary-button { min-height: 52px; display: inline-flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 18px 0 20px; border: 0; border-radius: 10px; background: linear-gradient(105deg, #ff9a67 0%, #ffbd59 100%); color: #221b1a; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 9px 24px rgba(255, 143, 96, .18); transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
 .primary-button:hover { transform: translateY(-2px); filter: saturate(1.08); box-shadow: 0 13px 28px rgba(255, 143, 96, .25); }
 .primary-button:active { transform: translateY(0); }
+.primary-button:disabled, .primary-button:disabled:hover { cursor: not-allowed; filter: saturate(.35); opacity: .5; transform: none; box-shadow: none; }
 .button-arrow { font-size: 20px; line-height: 1; font-weight: 500; }
 .text-button { padding: 8px 4px; border: 0; background: none; color: #aaa7b4; font-size: 12px; font-weight: 600; cursor: pointer; }
 .text-button:hover { color: var(--cream); }
